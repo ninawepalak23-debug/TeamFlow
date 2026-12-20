@@ -1,6 +1,5 @@
 import streamlit as st
 import pandas as pd
-import os
 from datetime import date
 
 st.set_page_config(page_title="TeamFlow", page_icon="⚖️", layout="wide")
@@ -217,7 +216,6 @@ page = st.sidebar.radio(
         "Smart Assignment",
         "Workload Recovery",
         "Progress Tracking",
-        "AI Team Advisor",
     ],
 )
 
@@ -959,160 +957,6 @@ elif page == "Progress Tracking":
     else:
 
         st.info("No tasks are available yet.")
-
-
-
-
-# ---------------- AI TEAM ADVISOR ----------------
-
-elif page == "AI Team Advisor":
-
-    st.header("🤖 AI Team Advisor")
-    st.write(
-        "Get an AI-generated review of team workload, available skills, "
-        "unassigned tasks, and possible improvements."
-    )
-
-    st.info(
-        "The advisor provides suggestions only. It does not change task "
-        "assignments. Review its advice and use Smart Assignment or "
-        "Workload Recovery to make changes."
-    )
-
-    st.subheader("Team snapshot")
-
-    if not members:
-        st.warning("Add team members first in Team Management.")
-    elif not tasks:
-        st.warning("Add some tasks first in Task Management.")
-    else:
-        member_snapshot = []
-        for m in members:
-            member_snapshot.append({
-                "name": m["name"],
-                "skills": m["skills"],
-                "available": m["available"],
-                "capacity_hours": m["capacity"],
-                "assigned_hours": member_load(m["id"]),
-                "remaining_hours": member_remaining(m["id"]),
-            })
-
-        task_snapshot = []
-        for t in tasks:
-            task_snapshot.append({
-                "title": t["title"],
-                "required_skill": t["skill"],
-                "estimated_hours": t["hours"],
-                "priority": t["priority"],
-                "deadline": str(t["deadline"]),
-                "status": t["status"],
-                "assigned_to": member_name(t["member_id"]),
-            })
-
-        snapshot_col1, snapshot_col2 = st.columns(2)
-        snapshot_col1.metric("Team members", len(members))
-        snapshot_col2.metric(
-            "Unassigned unfinished tasks",
-            sum(t["member_id"] is None and t["status"] != "Completed" for t in tasks)
-        )
-
-        st.caption(
-            "For this demo, use fictional or non-sensitive team information. "
-            "If you use the online AI option, the team snapshot below is sent "
-            "to Google's Gemini service for analysis."
-        )
-
-        with st.expander("Preview information to be analysed"):
-            st.write("**Team members**")
-            st.json(member_snapshot)
-            st.write("**Tasks**")
-            st.json(task_snapshot)
-
-        api_key = None
-        try:
-            api_key = st.secrets.get("GEMINI_API_KEY")
-        except Exception:
-            api_key = None
-        api_key = api_key or os.getenv("GEMINI_API_KEY")
-
-        consent = st.checkbox(
-            "I confirm this demo uses only fictional or non-sensitive data "
-            "and I agree to send this snapshot to the AI service."
-        )
-
-        if api_key:
-            st.success("Gemini API key detected. AI analysis is available.")
-            if st.button("Generate AI team analysis", type="primary", disabled=not consent):
-                prompt = f"""
-You are TeamFlow's team workload advisor for a student hackathon prototype.
-Analyse the following fictional/non-sensitive team and task data.
-
-TEAM MEMBERS:
-{member_snapshot}
-
-TASKS:
-{task_snapshot}
-
-Give a concise, practical report with these headings:
-1. Workload balance: identify members with high or low utilisation.
-2. Unassigned tasks: explain why they may be difficult to assign, considering
-   required skills, availability, and remaining capacity.
-3. Suggested actions: suggest possible next steps without changing assignments.
-4. Limitations: mention that the manager must verify all suggestions.
-
-Important rules:
-- Use only the supplied data. Do not invent skills, hours, or people.
-- Do not recommend assigning a task to someone who lacks its skill, is unavailable,
-  or lacks enough remaining capacity.
-- Distinguish facts from suggestions.
-- Keep the language clear and suitable for a Class 11 hackathon demonstration.
-"""
-                try:
-                    from google import genai
-                    client = genai.Client(api_key=api_key)
-                    with st.spinner("AI is analysing the team snapshot..."):
-                        response = client.models.generate_content(
-                            model="gemini-2.5-flash",
-                            contents=prompt
-                        )
-                    if response and response.text:
-                        st.session_state["teamflow_ai_report"] = response.text
-                        st.session_state["teamflow_ai_error"] = None
-                    else:
-                        st.session_state["teamflow_ai_error"] = (
-                            "The AI service returned an empty response. Please try again."
-                        )
-                    st.rerun()
-                except Exception as e:
-                    st.session_state["teamflow_ai_error"] = (
-                        "AI analysis could not be completed. Check the API key, "
-                        "internet connection, model availability, and API quota. "
-                        f"Technical detail: {str(e)[:300]}"
-                    )
-                    st.rerun()
-        else:
-            st.warning(
-                "Gemini is not configured yet. Add a GEMINI_API_KEY in "
-                "Streamlit Cloud → App settings → Secrets (or in local "
-                "Streamlit secrets) to enable genuine AI analysis. "
-                "Without a key, this page will not pretend that rule-based "
-                "recommendations are AI."
-            )
-
-        if st.session_state.get("teamflow_ai_error"):
-            st.error(st.session_state["teamflow_ai_error"])
-
-        if st.session_state.get("teamflow_ai_report"):
-            st.subheader("AI analysis")
-            st.markdown(st.session_state["teamflow_ai_report"])
-            st.caption(
-                "AI output can be inaccurate. Verify every suggestion against "
-                "the actual skills, availability, and capacity shown in TeamFlow."
-            )
-            if st.button("Clear AI report"):
-                st.session_state.pop("teamflow_ai_report", None)
-                st.session_state.pop("teamflow_ai_error", None)
-                st.rerun()
 
 
 # ---------------- FOOTER ----------------
